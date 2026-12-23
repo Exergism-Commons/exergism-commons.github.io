@@ -53,3 +53,11 @@ The site is intentionally static and dependency-free:
 - GitHub Pages deployment from the default branch.
 
 This keeps the public site replaceable without coupling persistent identifiers or canonical artifacts to a web framework.
+
+## Maintenance automation
+
+- **Publication synchronization** runs daily on GitHub Actions. It checks version-specific Zenodo DOIs and discovers additional open scholarly records associated with the author ORCID and the canonical Exergism repository. Existing cards are preserved unless the deposited version changes. New or revised cards use verified metadata, deposited PDF file names and an excerpt of the published abstract. The job validates the static site before committing presentation changes and requests a GitHub Pages build explicitly.
+- **Public portal health** checks HTTPS redirects, the four active public portals, ID content negotiation, verified TLS 1.3 with hybrid X25519MLKEM768 and classical X25519, and upstream Go/Caddy releases against the reviewed ID versions.
+- **Dependabot** opens dependency update pull requests for GitHub Actions and the CI-only Pillow dependency.
+
+All three run on GitHub infrastructure without a local machine or an AI agent. The public website remains static HTML, CSS and JavaScript. Git history retains publication updates and CI verifies the generated presentation.
