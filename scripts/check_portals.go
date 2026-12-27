@@ -91,6 +91,40 @@ func readPublic(address string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(response.Body, 4<<20))
 }
 
+const caddyLatestURL = "https://github.com/caddyserver/caddy/releases/latest"
+
+func latestCaddyRelease() (string, error) {
+	// GitHub documents this canonical latest-release URL. Resolve its redirect
+	// without following it or relying on the unauthenticated REST API quota.
+	response, err := request(caddyLatestURL, "")
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	return caddyReleaseTag(response)
+}
+
+func caddyReleaseTag(response *http.Response) (string, error) {
+	switch response.StatusCode {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+	default:
+		return "", fmt.Errorf("%s: expected latest release redirect, got HTTP %d", caddyLatestURL, response.StatusCode)
+	}
+	location, err := response.Location()
+	if err != nil {
+		return "", fmt.Errorf("%s: missing or invalid release redirect: %w", caddyLatestURL, err)
+	}
+	const prefix = "/caddyserver/caddy/releases/tag/"
+	if location.Scheme != "https" || location.Host != "github.com" || location.User != nil || !strings.HasPrefix(location.Path, prefix) {
+		return "", fmt.Errorf("%s: unexpected release redirect %q", caddyLatestURL, location)
+	}
+	tag := strings.TrimPrefix(location.Path, prefix)
+	if !regexp.MustCompile(`^v\d+\.\d+\.\d+$`).MatchString(tag) {
+		return "", fmt.Errorf("%s: expected stable Caddy release tag, got %q", caddyLatestURL, tag)
+	}
+	return tag, nil
+}
+
 func checkReviewedVersions() error {
 	goMod, err := readPublic("https://raw.githubusercontent.com/Exergism-Commons/id/main/go.mod")
 	if err != nil {
@@ -125,16 +159,12 @@ func checkReviewedVersions() error {
 		return fmt.Errorf("ID does not document a reviewed Caddy version")
 	}
 	reviewedCaddy := "v" + caddyVersions[len(caddyVersions)-1][1]
-	caddyRelease, err := readPublic("https://api.github.com/repos/caddyserver/caddy/releases/latest")
+	latestCaddy, err := latestCaddyRelease()
 	if err != nil {
 		return err
 	}
-	var release struct{ Tag string `json:"tag_name"` }
-	if err := json.Unmarshal(caddyRelease, &release); err != nil || release.Tag == "" {
-		return fmt.Errorf("could not resolve latest stable Caddy release")
-	}
-	if release.Tag != reviewedCaddy {
-		return fmt.Errorf("review Caddy update: ID documents %s; current stable is %s", reviewedCaddy, release.Tag)
+	if latestCaddy != reviewedCaddy {
+		return fmt.Errorf("review Caddy update: ID documents %s; current stable is %s", reviewedCaddy, latestCaddy)
 	}
 	fmt.Printf("OK reviewed Caddy release %s\n", reviewedCaddy)
 	return nil

@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - 'scripts/check_portals.go'
+      - 'scripts/check_portals_test.go'
       - '.github/workflows/portal-health.yml'
 
 permissions:
@@ -26,4 +27,5 @@ jobs:
           go-version: stable
           check-latest: true
           cache: false
+      - run: go test scripts/check_portals.go scripts/check_portals_test.go
       - run: go run scripts/check_portals.go
